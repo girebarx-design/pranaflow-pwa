@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0c0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PranaFlow" />
+  <title>PranaFlow | Breathwork &amp; Pranayama</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <h1 id="pageTitle" class="app-title">PranaFlow</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="installHelpBtn" type="button" class="pill-btn" hidden>Install App</button>
+        <button id="openGuideBtn" type="button" class="pill-btn" aria-label="Pattern guide">Guide</button>
+      </div>
+    </header>
+
+    <main id="mainContent" class="main-content" tabindex="-1">
+      <!-- Rendered dynamically -->
+    </main>
+
+    <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <nav class="bottom-nav" aria-label="Primary">
+      <button type="button" class="tab-item" data-tab="training" aria-selected="true">
+        <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8h11a3 3 0 100-6M3 12h15a3 3 0 110 6M3 16h8"/></svg>
+        <span>Training</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="control" aria-selected="false">
+        <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M11 16v4"/></svg>
+        <span>Control</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="dynamic" aria-selected="false">
+        <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m0 14h16M7 15l4-5 4 3 4-6"/></svg>
+        <span>Dynamic</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="library" aria-selected="false">
+        <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5a2 2 0 012-2h4v18H6a2 2 0 01-2-2zm6-16h4v18h-4V3zm4 2l5 1-3 15-5-1L14 5z"/></svg>
+        <span>Library</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="log" aria-selected="false">
+        <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 11c0 5.5-7 10-7 10z"/></svg>
+        <span>Log</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Native Modal Dialogs -->
+  <dialog id="guideDialog" class="prana-dialog" closedby="any" aria-labelledby="guideTitle">
+    <div class="dialog-header">
+      <h1 id="guideTitle">Training Guide</h1>
+      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Close</button></form>
+    </div>
+    <div id="guideBody"></div>
+  </dialog>
+
+  <dialog id="cueDialog" class="prana-dialog" closedby="any" aria-labelledby="cueTitle">
+    <div class="dialog-header">
+      <h1 id="cueTitle">Audio &amp; Pacing Cues</h1>
+      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Done</button></form>
+    </div>
+    <div id="cueBody"></div>
+  </dialog>
+
+  <dialog id="boltDialog" class="prana-dialog" closedby="any" aria-labelledby="boltTitle">
+    <div class="dialog-header">
+      <h1 id="boltTitle">BOLT Breath-Hold Test</h1>
+      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Close</button></form>
+    </div>
+    <div id="boltBody"></div>
+  </dialog>
+
+  <dialog id="installDialog" class="prana-dialog" closedby="any" aria-labelledby="installTitle">
+    <div class="dialog-header">
+      <h1 id="installTitle">Install on iPhone</h1>
+      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Got it</button></form>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px; font-size:0.9rem;">
+      <p style="margin:0;">Install PranaFlow permanently on your Home Screen (works 100% offline, never expires):</p>
+      <ol style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px;">
+        <li>Open this URL in <strong>Safari</strong> on your iPhone.</li>
+        <li>Tap the <strong>Share</strong> button (square with up arrow).</li>
+        <li>Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+      </ol>
+    </div>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
