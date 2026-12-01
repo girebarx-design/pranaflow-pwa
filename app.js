@@ -1,4 +1,4 @@
-// PranaFlow Offline PWA — Full PranaCore Engine in Vanilla ES Module JS
+// PranaFlow Offline PWA — PranaCore Engine + Loud Harmonic Bells + iOS Speech Unlock + Lung Tests
 
 const STORAGE_KEY = 'pranaflow_pwa_state_v1';
 
@@ -9,6 +9,40 @@ const PHASE_META = {
   exhale:  { title: 'Exhale',  sanskrit: 'Rechaka', color: 'var(--phase-exhale)', short: 'EX' },
   sustain: { title: 'Sustain', sanskrit: 'Bahya Kumbhaka', color: 'var(--phase-sustain)', short: 'SUS' },
   repose:  { title: 'Repose',  sanskrit: 'Vishrama', color: 'var(--phase-repose)', short: 'RST' }
+};
+
+const LUNG_TESTS = {
+  shtange: {
+    id: 'shtange',
+    title: 'Shtange Test (Inhale Hold)',
+    instructions: 'Sit quietly 3 minutes. Take two normal breaths, then inhale ~85–90% full, pinch your nose, and start the timer. Stop when you must breathe out.',
+    assess: (s) => {
+      if (s < 30) return 'Below 30s — Low breath-hold reserve; start with Beginner levels.';
+      if (s < 50) return '30–49s — Normal healthy range.';
+      return '50s+ — Strong pulmonary & CO2 tolerance.';
+    }
+  },
+  genchi: {
+    id: 'genchi',
+    title: 'Genchi Test (Exhale Hold)',
+    instructions: 'Breathe calmly, make a normal unforced exhalation (do not empty violently), pinch nose, and start. Stop at strong urge to inhale.',
+    assess: (s) => {
+      if (s < 20) return 'Below 20s — Low hypoxic tolerance.';
+      if (s < 35) return '20–34s — Normal healthy range.';
+      return '35s+ — High respiratory endurance.';
+    }
+  },
+  bolt: {
+    id: 'bolt',
+    title: 'Buteyko / BOLT (Control Pause)',
+    instructions: 'Exhale gently through nose, pinch nose, and start. Stop immediately at the FIRST subtle urge to breathe or diaphragm twitch (do NOT force).',
+    assess: (s) => {
+      if (s < 15) return 'Below 15s — Fast breathing baseline; practice Coherent & Relax.';
+      if (s < 25) return '15–25s — Average baseline.';
+      if (s < 40) return '25–40s — Strong breathing efficiency.';
+      return '40s+ — Optimal breath control.';
+    }
+  }
 };
 
 const CORE_PRESETS = [
@@ -138,7 +172,6 @@ function resolveCycleSpec(pattern, cycleIdx) {
   if (vals.length > 1 && keys.length <= 1) {
     return vals[Math.min(Math.max(0, cycleIdx), vals.length - 1)];
   }
-  // If Anulom Vilom alternating 3-step template (cycle 0 prep, then cycle 1/2 alternate)
   if (pattern.id === 'core-anulom' && cycleIdx > 0) {
     return cycleIdx % 2 === 1 ? vals[1] : vals[2];
   }
@@ -229,62 +262,164 @@ function parseTrngText(rawText, fallbackName = 'Imported Training') {
   };
 }
 
-// Audio Engine
+// Audio Engine with High-Presence Harmonic Bells & iOS Safari Speech Unlock
 class AudioEngine {
   constructor() {
     this.ctx = null;
+    this.compressor = null;
+    this.bellBus = null;
     this.droneOsc = null;
     this.droneGain = null;
+    this.cachedVoice = null;
+    this.speechUnlocked = false;
+
+    if ('speechSynthesis' in window) {
+      const pickVoice = () => {
+        const voices = window.speechSynthesis.getVoices() || [];
+        this.cachedVoice =
+          voices.find(v => v.lang.startsWith('en') && v.localService) ||
+          voices.find(v => v.lang.startsWith('en')) ||
+          voices[0] ||
+          null;
+      };
+      pickVoice();
+      window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
+    }
   }
+
   ensure() {
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) this.ctx = new Ctx();
-    }
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-  }
-  playChime(phase, method, profile) {
-    if (profile === 'Silent') return;
-    if (profile === 'Bells' || profile === 'Bells + Voice') {
-      this.ensure();
-      if (this.ctx) {
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
-        let f1 = 432, f2 = 432;
-        if (phase === 'inhale') { f1 = 396; f2 = 528; }
-        else if (phase === 'retain') { f1 = 639; f2 = 639; }
-        else if (phase === 'exhale') { f1 = 417; f2 = 285; }
-        else if (phase === 'sustain') { f1 = 256; f2 = 256; }
-        else if (phase === 'repose') { f1 = 341; f2 = 341; }
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f1, now);
-        osc.frequency.linearRampToValueAtTime(f2, now + 0.45);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.22, now + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
-        let pan = 0;
-        if (method === 'Left Nostril') pan = -0.85;
-        else if (method === 'Right Nostril') pan = 0.85;
-        if (panner) {
-          panner.pan.setValueAtTime(pan, now);
-          osc.connect(gain).connect(panner).connect(this.ctx.destination);
-        } else {
-          osc.connect(gain).connect(this.ctx.destination);
-        }
-        osc.start(now);
-        osc.stop(now + 0.7);
+      if (Ctx) {
+        this.ctx = new Ctx();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -14;
+        this.compressor.ratio.value = 4;
+        this.bellBus = this.ctx.createGain();
+        this.bellBus.gain.value = 0.9;
+        this.bellBus.connect(this.compressor).connect(this.ctx.destination);
       }
     }
-    if ((profile === 'Voice' || profile === 'Bells + Voice') && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const label = method.includes('Nostril') ? `${PHASE_META[phase].title} ${method}` : PHASE_META[phase].title;
-      const u = new SpeechSynthesisUtterance(label);
-      u.rate = 0.92;
-      window.speechSynthesis.speak(u);
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
   }
+
+  unlockFromGesture() {
+    this.ensure();
+    // Play a 1-sample silent buffer to unlock iOS Web Audio immediately on tap
+    if (this.ctx) {
+      try {
+        const buf = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {}
+    }
+    // Unlock iOS Safari speechSynthesis synchronously inside the click gesture
+    if (!this.speechUnlocked && 'speechSynthesis' in window) {
+      try {
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        u.rate = 2;
+        window.speechSynthesis.speak(u);
+        this.speechUnlocked = true;
+      } catch {}
+    }
+  }
+
+  playBellTone(phase, method, bellVolume) {
+    this.ensure();
+    if (!this.ctx || !this.bellBus) return;
+    this.bellBus.gain.value = Math.max(0.05, Math.min(1.0, bellVolume));
+
+    const now = this.ctx.currentTime;
+    // Higher presence frequencies (528–1188 Hz) so iPhone speakers project clearly
+    const freqMap = {
+      prepare: [528, 528],
+      inhale:  [528, 792],
+      retain:  [880, 880],
+      exhale:  [660, 440],
+      sustain: [396, 396],
+      repose:  [495, 495]
+    };
+    const [f1, f2] = freqMap[phase] || [528, 528];
+
+    const masterGain = this.ctx.createGain();
+    masterGain.gain.setValueAtTime(0.001, now);
+    masterGain.gain.linearRampToValueAtTime(0.85, now + 0.015);
+    masterGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+
+    let pan = 0;
+    if (method === 'Left Nostril') pan = -0.85;
+    else if (method === 'Right Nostril') pan = 0.85;
+
+    const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.setValueAtTime(pan, now);
+      masterGain.connect(panner).connect(this.bellBus);
+    } else {
+      masterGain.connect(this.bellBus);
+    }
+
+    // Layer fundamental + bright singing-bowl partials (2x and 2.76x)
+    const partials = [
+      { mult: 1.0, amp: 0.60, dur: 0.85 },
+      { mult: 2.0, amp: 0.28, dur: 0.55 },
+      { mult: 2.756, amp: 0.14, dur: 0.35 }
+    ];
+    for (const part of partials) {
+      const osc = this.ctx.createOscillator();
+      const pGain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f1 * part.mult, now);
+      if (f1 !== f2) {
+        osc.frequency.linearRampToValueAtTime(f2 * part.mult, now + 0.38);
+      }
+      pGain.gain.setValueAtTime(part.amp, now);
+      pGain.gain.exponentialRampToValueAtTime(0.001, now + part.dur);
+      osc.connect(pGain).connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.9);
+    }
+  }
+
+  speakCue(text, voiceVolume) {
+    if (!('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    const speakNow = () => {
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        if (this.cachedVoice) u.voice = this.cachedVoice;
+        u.lang = 'en-US';
+        u.rate = 0.95;
+        u.pitch = 1.0;
+        u.volume = Math.max(0.1, Math.min(1.0, voiceVolume));
+        synth.speak(u);
+      } catch {}
+    };
+    // Avoid WebKit's synchronous cancel()+speak() race that swallows utterances on iOS
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      setTimeout(speakNow, 40);
+    } else {
+      speakNow();
+    }
+  }
+
+  playCue(phase, method) {
+    if (state.bellsEnabled) {
+      this.playBellTone(phase, method, state.bellVolume);
+    }
+    if (state.voiceEnabled) {
+      const label = method.includes('Nostril')
+        ? `${PHASE_META[phase].title} ${method}`
+        : PHASE_META[phase].title;
+      this.speakCue(label, state.voiceVolume);
+    }
+  }
+
   syncDrone(enabled, volume) {
     if (enabled) {
       this.ensure();
@@ -297,7 +432,7 @@ class AudioEngine {
         this.droneOsc.connect(this.droneGain).connect(this.ctx.destination);
         this.droneOsc.start();
       }
-      this.droneGain.gain.value = volume * 0.14;
+      this.droneGain.gain.value = volume * 0.16;
     } else if (this.droneOsc) {
       try { this.droneOsc.stop(); } catch {}
       this.droneOsc = null;
@@ -312,12 +447,8 @@ let wakeLock = null;
 async function syncWakeLock(active) {
   if (!('wakeLock' in navigator)) return;
   try {
-    if (active && !wakeLock) {
-      wakeLock = await navigator.wakeLock.request('screen');
-    } else if (!active && wakeLock) {
-      await wakeLock.release();
-      wakeLock = null;
-    }
+    if (active && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+    else if (!active && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch {}
 }
 
@@ -327,18 +458,20 @@ const state = {
   patterns: [...CORE_PRESETS],
   selectedId: CORE_PRESETS[4].id,
   levelIdx: 0,
-  cueProfile: 'Bells',
+  bellsEnabled: true,
+  bellVolume: 0.90,
+  voiceEnabled: true,
+  voiceVolume: 1.0,
   droneEnabled: false,
-  droneVolume: 0.35,
+  droneVolume: 0.30,
   visualizer: 'orb',
   favorites: new Set(['core-clear-mind', 'core-478', 'core-anulom']),
   sessions: [],
-  boltScores: [],
-  checkIns: [],
+  lungTests: [], // { id, type, title, seconds, date }
+  checkIns: [],  // { id, date, calmness, energy, focus, stress, sleep, note }
   search: '',
   catFilter: 'All',
 
-  // Playback
   isRunning: false,
   isPaused: false,
   elapsed: 0,
@@ -358,12 +491,25 @@ function loadSavedState() {
     if (Array.isArray(saved.favorites)) state.favorites = new Set(saved.favorites);
     if (saved.selectedId) state.selectedId = saved.selectedId;
     if (typeof saved.levelIdx === 'number') state.levelIdx = saved.levelIdx;
-    if (saved.cueProfile) state.cueProfile = saved.cueProfile;
+    if (typeof saved.bellsEnabled === 'boolean') state.bellsEnabled = saved.bellsEnabled;
+    if (typeof saved.bellVolume === 'number') state.bellVolume = saved.bellVolume;
+    if (typeof saved.voiceEnabled === 'boolean') state.voiceEnabled = saved.voiceEnabled;
+    if (typeof saved.voiceVolume === 'number') state.voiceVolume = saved.voiceVolume;
     if (typeof saved.droneEnabled === 'boolean') state.droneEnabled = saved.droneEnabled;
     if (typeof saved.droneVolume === 'number') state.droneVolume = saved.droneVolume;
     if (saved.visualizer) state.visualizer = saved.visualizer;
     if (Array.isArray(saved.sessions)) state.sessions = saved.sessions;
-    if (Array.isArray(saved.boltScores)) state.boltScores = saved.boltScores;
+    if (Array.isArray(saved.lungTests)) state.lungTests = saved.lungTests;
+    // Migrate legacy boltScores if present
+    if (Array.isArray(saved.boltScores) && !saved.lungTests) {
+      state.lungTests = saved.boltScores.map((b, idx) => ({
+        id: `migrated-${idx}-${b.date}`,
+        type: 'bolt',
+        title: LUNG_TESTS.bolt.title,
+        seconds: b.seconds,
+        date: b.date
+      }));
+    }
     if (Array.isArray(saved.checkIns)) state.checkIns = saved.checkIns;
   } catch {}
 }
@@ -376,12 +522,15 @@ function saveState() {
       favorites: [...state.favorites],
       selectedId: state.selectedId,
       levelIdx: state.levelIdx,
-      cueProfile: state.cueProfile,
+      bellsEnabled: state.bellsEnabled,
+      bellVolume: state.bellVolume,
+      voiceEnabled: state.voiceEnabled,
+      voiceVolume: state.voiceVolume,
       droneEnabled: state.droneEnabled,
       droneVolume: state.droneVolume,
       visualizer: state.visualizer,
       sessions: state.sessions,
-      boltScores: state.boltScores,
+      lungTests: state.lungTests,
       checkIns: state.checkIns
     }));
   } catch {}
@@ -411,7 +560,22 @@ function announce(text) {
   if (el) el.textContent = text;
 }
 
+function recordSession(elapsedSeconds) {
+  const cur = currentStepState();
+  const completedCycles = Math.max(1, cur.step.cycle + 1);
+  state.sessions.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: cur.p.name,
+    duration: Math.max(1, Math.round(elapsedSeconds)),
+    cycles: completedCycles,
+    date: new Date().toISOString()
+  });
+  saveState();
+}
+
 function startOrPause() {
+  audio.unlockFromGesture();
+
   if (state.isRunning) {
     state.isRunning = false;
     state.isPaused = true;
@@ -422,7 +586,7 @@ function startOrPause() {
     render();
     return;
   }
-  audio.ensure();
+
   state.isRunning = true;
   state.isPaused = false;
   state.lastTick = performance.now();
@@ -432,7 +596,7 @@ function startOrPause() {
   const info = currentStepState();
   if (state.lastCueStepId !== info.step.id) {
     state.lastCueStepId = info.step.id;
-    audio.playChime(info.step.phase, info.step.method, state.cueProfile);
+    audio.playCue(info.step.phase, info.step.method);
     announce(`${PHASE_META[info.step.phase].title} ${info.step.method}`);
   }
 
@@ -448,23 +612,16 @@ function startOrPause() {
       state.isPaused = false;
       audio.syncDrone(false, state.droneVolume);
       syncWakeLock(false);
-      state.sessions.unshift({
-        id: String(Date.now()),
-        name: cur.p.name,
-        duration: Math.round(cur.tl.totalDuration),
-        cycles: cur.tl.cycleCount,
-        date: new Date().toISOString()
-      });
+      recordSession(cur.tl.totalDuration);
       state.elapsed = 0;
       state.lastCueStepId = null;
-      saveState();
       announce('Session complete');
       render();
       return;
     }
     if (state.lastCueStepId !== cur.step.id) {
       state.lastCueStepId = cur.step.id;
-      audio.playChime(cur.step.phase, cur.step.method, state.cueProfile);
+      audio.playCue(cur.step.phase, cur.step.method);
       announce(`${PHASE_META[cur.step.phase].title} ${cur.step.method}`);
     }
     if (state.tab === 'training') updateTrainingLive();
@@ -472,11 +629,15 @@ function startOrPause() {
   render();
 }
 
-function resetSession() {
+function resetSession(saveBeforeReset = false) {
+  const hadProgress = state.elapsed >= 10;
   clearInterval(state.timerId);
   state.timerId = null;
   state.isRunning = false;
   state.isPaused = false;
+  if (saveBeforeReset && hadProgress) {
+    recordSession(state.elapsed);
+  }
   state.elapsed = 0;
   state.lastCueStepId = null;
   audio.syncDrone(false, state.droneVolume);
@@ -485,7 +646,7 @@ function resetSession() {
 }
 
 function updateTrainingLive() {
-  const { p, tl, step, prog, rem } = currentStepState();
+  const { tl, step, prog, rem } = currentStepState();
   const meta = PHASE_META[step.phase];
   document.documentElement.style.setProperty('--active-phase', meta.color);
 
@@ -535,6 +696,25 @@ function wireRangeFallback(container) {
     sync();
     sl.addEventListener('input', sync);
   });
+}
+
+function calculateStreakDays() {
+  if (!state.sessions.length) return 0;
+  const dayKey = (d) => {
+    const dt = new Date(d);
+    return `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`;
+  };
+  const days = new Set(state.sessions.map(s => dayKey(s.date)));
+  let streak = 0;
+  const cursor = new Date();
+  if (!days.has(dayKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (days.has(dayKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
 }
 
 function render() {
@@ -640,17 +820,26 @@ function renderTraining(main) {
       <button id="skipBtn" type="button" class="transport-sub" aria-label="Skip phase">⏭</button>
     </div>
 
+    ${state.elapsed >= 10 && !state.isRunning ? `
+      <button id="savePartialBtn" type="button" class="secondary-btn" style="width:100%;">Finish &amp; Save to Log (${fmtClock(state.elapsed)})</button>
+    ` : ''}
+
     <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-      <button id="openCuesBtn" type="button" class="pill-btn">Cues: ${state.cueProfile}</button>
+      <button id="bellsBtn" type="button" class="pill-btn" aria-pressed="${state.bellsEnabled}">Bells ${state.bellsEnabled ? 'On' : 'Off'}</button>
+      <button id="voiceBtn" type="button" class="pill-btn" aria-pressed="${state.voiceEnabled}">Voice ${state.voiceEnabled ? 'On' : 'Off'}</button>
       <button id="droneBtn" type="button" class="pill-btn" aria-pressed="${state.droneEnabled}">Drone ${state.droneEnabled ? 'On' : 'Off'}</button>
+      <button id="openCuesBtn" type="button" class="pill-btn">Volumes</button>
       <button id="visBtn" type="button" class="pill-btn">${state.visualizer === 'orb' ? 'Orb' : 'Wave'}</button>
     </div>
   `;
 
-  document.getElementById('quickPatternSelect').onchange = e => { state.selectedId = e.target.value; saveState(); resetSession(); };
-  document.getElementById('levelSelect').onchange = e => { state.levelIdx = parseInt(e.target.value, 10); saveState(); resetSession(); };
+  document.getElementById('quickPatternSelect').onchange = e => { state.selectedId = e.target.value; saveState(); resetSession(false); };
+  document.getElementById('levelSelect').onchange = e => { state.levelIdx = parseInt(e.target.value, 10); saveState(); resetSession(false); };
   document.getElementById('playBtn').onclick = startOrPause;
-  document.getElementById('resetBtn').onclick = resetSession;
+  document.getElementById('resetBtn').onclick = () => resetSession(false);
+  const partialBtn = document.getElementById('savePartialBtn');
+  if (partialBtn) partialBtn.onclick = () => resetSession(true);
+
   document.getElementById('skipBtn').onclick = () => {
     const cur = currentStepState();
     const idx = cur.tl.steps.findIndex(s => s.id === cur.step.id);
@@ -660,7 +849,22 @@ function renderTraining(main) {
       render();
     }
   };
+  document.getElementById('bellsBtn').onclick = () => {
+    audio.unlockFromGesture();
+    state.bellsEnabled = !state.bellsEnabled;
+    if (state.bellsEnabled) audio.playBellTone('inhale', 'Nose', state.bellVolume);
+    saveState();
+    render();
+  };
+  document.getElementById('voiceBtn').onclick = () => {
+    audio.unlockFromGesture();
+    state.voiceEnabled = !state.voiceEnabled;
+    if (state.voiceEnabled) audio.speakCue('Voice enabled', state.voiceVolume);
+    saveState();
+    render();
+  };
   document.getElementById('droneBtn').onclick = () => {
+    audio.unlockFromGesture();
     state.droneEnabled = !state.droneEnabled;
     saveState();
     if (state.isRunning) audio.syncDrone(state.droneEnabled, state.droneVolume);
@@ -964,7 +1168,7 @@ function renderLibrary(main) {
 
     <div>
       <label class="visually-hidden" for="libSearchInput">Search trainings</label>
-      <input id="libSearchInput" type="search" placeholder="Search 69 trainings..." value="${state.search}" style="width:100%;" />
+      <input id="libSearchInput" type="search" placeholder="Search ${state.patterns.length} trainings..." value="${state.search}" style="width:100%;" />
     </div>
 
     <div class="chips-row">
@@ -987,7 +1191,7 @@ function renderLibrary(main) {
     state.selectedId = b.dataset.pick;
     saveState();
     state.tab = 'training';
-    resetSession();
+    resetSession(false);
   });
   main.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
     const id = b.dataset.fav;
@@ -1006,7 +1210,7 @@ function renderLibrary(main) {
       state.selectedId = pat.id;
       saveState();
       state.tab = 'training';
-      resetSession();
+      resetSession(false);
     } catch (err) {
       alert('Could not parse .trng file: ' + err.message);
     }
@@ -1014,41 +1218,95 @@ function renderLibrary(main) {
 }
 
 function renderLog(main) {
-  const totalMin = Math.round(state.sessions.reduce((a, b) => a + b.duration, 0) / 60);
-  const latestBolt = state.boltScores[0];
+  const totalSec = state.sessions.reduce((a, b) => a + b.duration, 0);
+  const totalMin = Math.floor(totalSec / 60);
+  const streak = calculateStreakDays();
+  const latestOf = (type) => state.lungTests.find(t => t.type === type);
+  const sht = latestOf('shtange');
+  const gen = latestOf('genchi');
+  const blt = latestOf('bolt');
 
   main.innerHTML = `
     <div class="kpi-grid">
       <div class="card">
         <div class="muted">Total Practice</div>
-        <div style="font-size:1.35rem; font-weight:700;" class="tabular-nums">${totalMin} min</div>
+        <div style="font-size:1.3rem; font-weight:700;" class="tabular-nums">${totalMin} min</div>
       </div>
       <div class="card">
-        <div class="muted">Sessions</div>
-        <div style="font-size:1.35rem; font-weight:700;" class="tabular-nums">${state.sessions.length}</div>
-      </div>
-      <div class="card">
-        <div class="muted">Latest BOLT</div>
-        <div style="font-size:1.35rem; font-weight:700;" class="tabular-nums">${latestBolt ? latestBolt.seconds.toFixed(1) + 's' : '--'}</div>
-      </div>
-      <div class="card" style="display:flex; align-items:center; justify-content:center;">
-        <button id="openBoltBtn" type="button" class="primary-btn" style="width:100%; border-radius:12px;">Run BOLT Test</button>
+        <div class="muted">Streak • Sessions</div>
+        <div style="font-size:1.3rem; font-weight:700;" class="tabular-nums">${streak}d • ${state.sessions.length}</div>
       </div>
     </div>
 
+    <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>Lung Capacity &amp; Breath-Hold Tests</strong>
+        <span class="muted">Prana Breath Health</span>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr; gap:8px;">
+        <button type="button" class="secondary-btn lung-btn" data-test="shtange" style="justify-content:space-between;">
+          <span>Shtange (Full Inhale Hold)</span>
+          <strong class="tabular-nums">${sht ? sht.seconds.toFixed(1) + 's' : 'Start →'}</strong>
+        </button>
+        <button type="button" class="secondary-btn lung-btn" data-test="genchi" style="justify-content:space-between;">
+          <span>Genchi (Exhale Hold)</span>
+          <strong class="tabular-nums">${gen ? gen.seconds.toFixed(1) + 's' : 'Start →'}</strong>
+        </button>
+        <button type="button" class="secondary-btn lung-btn" data-test="bolt" style="justify-content:space-between;">
+          <span>Buteyko / BOLT (Control Pause)</span>
+          <strong class="tabular-nums">${blt ? blt.seconds.toFixed(1) + 's' : 'Start →'}</strong>
+        </button>
+      </div>
+      ${state.lungTests.length ? `
+        <div style="margin-top:4px; display:flex; flex-direction:column; gap:4px;">
+          <div class="muted" style="font-weight:600;">Recent Lung Tests</div>
+          ${state.lungTests.slice(0, 6).map(t => `
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; border-bottom:1px solid var(--border); padding:4px 0;">
+              <span>${t.title} <span class="muted">(${new Date(t.date).toLocaleDateString()})</span></span>
+              <span style="display:flex; align-items:center; gap:8px;">
+                <strong class="tabular-nums">${t.seconds.toFixed(1)}s</strong>
+                <button type="button" class="pill-btn del-test" data-id="${t.id}" aria-label="Delete test" style="padding:2px 8px; min-block-size:28px;">✕</button>
+              </span>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <strong>Daily Health Check-In</strong>
+        <div class="muted">${state.checkIns.length ? `Latest: Calm ${state.checkIns[0].calmness}/10 • Energy ${state.checkIns[0].energy}/10` : 'Track Calmness, Energy, Focus, Stress, Sleep'}</div>
+      </div>
+      <button id="openCheckInBtn" type="button" class="primary-btn" style="border-radius:12px;">Check In</button>
+    </div>
+
+    ${state.sessions.length ? `
+      <div class="card">
+        <div class="muted" style="margin-bottom:6px;">Recent Sessions Duration (min)</div>
+        <canvas id="logChart" width="440" height="140" style="width:100%; height:auto;"></canvas>
+      </div>
+    ` : ''}
+
     <div class="card" style="display:flex; flex-direction:column; gap:8px;">
-      <strong>Session History</strong>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>Session History (${state.sessions.length})</strong>
+        <button id="addManualLogBtn" type="button" class="pill-btn">+ Log Quick</button>
+      </div>
       ${state.sessions.length === 0
-        ? '<p class="muted" style="margin:0;">Complete a session to record your log.</p>'
-        : state.sessions.slice(0, 20).map(s => `
-          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding:6px 0;">
+        ? '<p class="muted" style="margin:0;">Complete a session (or tap Finish &amp; Save when paused) to record your log.</p>'
+        : state.sessions.slice(0, 25).map(s => `
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding:6px 0;">
             <div>
               <div style="font-weight:600;">${s.name}</div>
               <div class="muted">${new Date(s.date).toLocaleString()}</div>
             </div>
-            <div class="tabular-nums" style="text-align:right;">
-              <div>${fmtClock(s.duration)}</div>
-              <div class="muted">${s.cycles} cyc</div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <div class="tabular-nums" style="text-align:right;">
+                <div>${fmtClock(s.duration)}</div>
+                <div class="muted">${s.cycles} cyc</div>
+              </div>
+              <button type="button" class="pill-btn del-sess" data-id="${s.id}" aria-label="Delete session" style="padding:2px 8px; min-block-size:28px;">✕</button>
             </div>
           </div>
         `).join('')}
@@ -1063,7 +1321,36 @@ function renderLog(main) {
     </div>
   `;
 
-  document.getElementById('openBoltBtn').onclick = openBoltDialog;
+  main.querySelectorAll('.lung-btn').forEach(b => {
+    b.onclick = () => openLungTestDialog(b.dataset.test);
+  });
+  main.querySelectorAll('.del-test').forEach(b => {
+    b.onclick = () => {
+      state.lungTests = state.lungTests.filter(t => t.id !== b.dataset.id);
+      saveState();
+      render();
+    };
+  });
+  main.querySelectorAll('.del-sess').forEach(b => {
+    b.onclick = () => {
+      state.sessions = state.sessions.filter(s => s.id !== b.dataset.id);
+      saveState();
+      render();
+    };
+  });
+  document.getElementById('openCheckInBtn').onclick = openCheckInDialog;
+  document.getElementById('addManualLogBtn').onclick = () => {
+    const p = activePattern();
+    state.sessions.unshift({
+      id: `${Date.now()}`,
+      name: p.name,
+      duration: 300,
+      cycles: p.numIterations || 15,
+      date: new Date().toISOString()
+    });
+    saveState();
+    render();
+  };
   document.getElementById('exportBackupBtn').onclick = () => {
     const data = localStorage.getItem(STORAGE_KEY) || '{}';
     const blob = new Blob([data], { type: 'application/json' });
@@ -1081,6 +1368,33 @@ function renderLog(main) {
       render();
     } catch {}
   };
+
+  if (state.sessions.length) drawLogChart();
+}
+
+function drawLogChart() {
+  const c = document.getElementById('logChart');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  const items = state.sessions.slice(0, 12).reverse();
+  const maxMin = Math.max(5, ...items.map(s => s.duration / 60));
+  const barW = (c.width - 24) / Math.max(1, items.length);
+  const cs = getComputedStyle(document.documentElement);
+  const accent = cs.getPropertyValue('--phase-inhale').trim() || '#33ccd1';
+  const muted = cs.getPropertyValue('--muted').trim() || '#94a3b8';
+
+  items.forEach((s, i) => {
+    const mins = s.duration / 60;
+    const h = Math.max(4, (mins / maxMin) * (c.height - 32));
+    const x = 12 + i * barW + 4;
+    const y = c.height - 18 - h;
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y, Math.max(8, barW - 8), h);
+    ctx.fillStyle = muted;
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`${mins.toFixed(0)}m`, x, c.height - 4);
+  });
 }
 
 // Dialog Helpers
@@ -1104,11 +1418,29 @@ function openCueDialog() {
   body.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:10px;">
       <div class="field-row">
-        <label for="dlgCueProfile">Pacing Cue Profile</label>
-        <select id="dlgCueProfile">
-          ${['Bells', 'Bells + Voice', 'Voice', 'Silent'].map(c => `<option ${state.cueProfile === c ? 'selected' : ''}>${c}</option>`).join('')}
-        </select>
+        <div class="field-head">
+          <label for="dlgBellOn">Phase Bells</label>
+          <input id="dlgBellOn" type="checkbox" ${state.bellsEnabled ? 'checked' : ''} />
+        </div>
+        <div class="field-head">
+          <label for="dlgBellVol">Bell Volume</label>
+          <span>${Math.round(state.bellVolume * 100)}%</span>
+        </div>
+        <input id="dlgBellVol" type="range" min="0.1" max="1" step="0.05" value="${state.bellVolume}" />
       </div>
+
+      <div class="field-row">
+        <div class="field-head">
+          <label for="dlgVoiceOn">Spoken Voice Cues</label>
+          <input id="dlgVoiceOn" type="checkbox" ${state.voiceEnabled ? 'checked' : ''} />
+        </div>
+        <div class="field-head">
+          <label for="dlgVoiceVol">Voice Volume</label>
+          <span>${Math.round(state.voiceVolume * 100)}%</span>
+        </div>
+        <input id="dlgVoiceVol" type="range" min="0.2" max="1" step="0.05" value="${state.voiceVolume}" />
+      </div>
+
       <div class="field-row">
         <div class="field-head">
           <label for="dlgDroneVol">Ambient Drone Volume (136.1 Hz)</label>
@@ -1116,50 +1448,136 @@ function openCueDialog() {
         </div>
         <input id="dlgDroneVol" type="range" min="0.05" max="1" step="0.05" value="${state.droneVolume}" />
       </div>
+
+      <button id="testAudioBtn" type="button" class="primary-btn" style="border-radius:12px;">Test Bell &amp; Voice Now</button>
     </div>
   `;
-  document.getElementById('dlgCueProfile').onchange = e => { state.cueProfile = e.target.value; saveState(); render(); };
+  wireRangeFallback(body);
+
+  document.getElementById('dlgBellOn').onchange = e => { state.bellsEnabled = e.target.checked; saveState(); render(); };
+  document.getElementById('dlgBellVol').oninput = e => { state.bellVolume = parseFloat(e.target.value); saveState(); };
+  document.getElementById('dlgVoiceOn').onchange = e => { state.voiceEnabled = e.target.checked; saveState(); render(); };
+  document.getElementById('dlgVoiceVol').oninput = e => { state.voiceVolume = parseFloat(e.target.value); saveState(); };
   document.getElementById('dlgDroneVol').oninput = e => {
     state.droneVolume = parseFloat(e.target.value);
     saveState();
     if (state.isRunning) audio.syncDrone(state.droneEnabled, state.droneVolume);
   };
+  document.getElementById('testAudioBtn').onclick = () => {
+    audio.unlockFromGesture();
+    audio.playBellTone('inhale', 'Left Nostril', state.bellVolume);
+    audio.speakCue('Inhale left nostril', state.voiceVolume);
+  };
   document.getElementById('cueDialog').showModal();
 }
 
-function openBoltDialog() {
+function openLungTestDialog(testKey) {
+  const cfg = LUNG_TESTS[testKey] || LUNG_TESTS.shtange;
   let running = false, t0 = 0, tid = null, elapsed = 0;
-  const body = document.getElementById('boltBody');
+
+  document.getElementById('lungTestTitle').textContent = cfg.title;
+  const body = document.getElementById('lungTestBody');
   body.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:12px; text-align:center;">
-      <p class="muted" style="margin:0;">Exhale gently, pinch nose, and stop at the FIRST natural urge to breathe.</p>
-      <div id="boltNum" style="font-size:2.8rem; font-weight:700;" class="tabular-nums">0.0s</div>
-      <button id="boltToggle" type="button" class="primary-btn" style="border-radius:12px;">Start BOLT Timer</button>
+      <p class="muted" style="margin:0; text-align:left;">${cfg.instructions}</p>
+      <div id="lungClock" style="font-size:3rem; font-weight:700;" class="tabular-nums">0.0s</div>
+      <div id="lungResultText" class="muted" style="min-height:20px;"></div>
+      <button id="lungToggleBtn" type="button" class="primary-btn" style="border-radius:12px;">Start Timer</button>
+      <button id="lungSaveBtn" type="button" class="secondary-btn" hidden>Save Result</button>
     </div>
   `;
-  const dlg = document.getElementById('boltDialog');
-  document.getElementById('boltToggle').onclick = () => {
+
+  const dlg = document.getElementById('lungTestDialog');
+  const toggleBtn = document.getElementById('lungToggleBtn');
+  const saveBtn = document.getElementById('lungSaveBtn');
+  const resultEl = document.getElementById('lungResultText');
+
+  toggleBtn.onclick = () => {
     if (!running) {
       running = true;
+      elapsed = 0;
       t0 = performance.now();
-      document.getElementById('boltToggle').textContent = 'Stop at First Urge';
+      saveBtn.hidden = true;
+      resultEl.textContent = '';
+      toggleBtn.textContent = 'Stop Timer';
       tid = setInterval(() => {
         elapsed = (performance.now() - t0) / 1000;
-        document.getElementById('boltNum').textContent = `${elapsed.toFixed(1)}s`;
+        document.getElementById('lungClock').textContent = `${elapsed.toFixed(1)}s`;
       }, 100);
     } else {
       clearInterval(tid);
       running = false;
-      if (elapsed > 0.5) {
-        state.boltScores.unshift({ seconds: elapsed, date: new Date().toISOString() });
-        saveState();
-      }
-      dlg.close();
-      render();
+      toggleBtn.textContent = 'Retest';
+      resultEl.textContent = cfg.assess(elapsed);
+      if (elapsed >= 1.0) saveBtn.hidden = false;
     }
   };
+
+  saveBtn.onclick = () => {
+    state.lungTests.unshift({
+      id: `${Date.now()}`,
+      type: cfg.id,
+      title: cfg.title,
+      seconds: elapsed,
+      date: new Date().toISOString()
+    });
+    saveState();
+    dlg.close();
+    render();
+  };
+
   dlg.addEventListener('close', () => clearInterval(tid), { once: true });
   dlg.showModal();
+}
+
+function openCheckInDialog() {
+  const body = document.getElementById('checkInBody');
+  const fields = [
+    ['calmness', 'Calmness', 7],
+    ['energy', 'Energy', 7],
+    ['focus', 'Focus', 7],
+    ['stress', 'Stress', 3],
+    ['sleep', 'Sleep Quality', 7]
+  ];
+  body.innerHTML = `
+    <form id="checkInForm" style="display:flex; flex-direction:column; gap:8px;">
+      ${fields.map(([id, label, def]) => `
+        <div class="field-row">
+          <div class="field-head">
+            <label for="ci-${id}">${label}</label>
+            <span id="ci-val-${id}" class="tabular-nums">${def}/10</span>
+          </div>
+          <input id="ci-${id}" type="range" min="1" max="10" step="1" value="${def}" />
+        </div>
+      `).join('')}
+      <label for="ci-note" class="muted">Optional Note</label>
+      <input id="ci-note" type="text" placeholder="How do you feel after practice?" />
+      <button type="submit" class="primary-btn" style="border-radius:12px; margin-top:6px;">Save Check-In</button>
+    </form>
+  `;
+  wireRangeFallback(body);
+  for (const [id] of fields) {
+    document.getElementById(`ci-${id}`).oninput = e => {
+      document.getElementById(`ci-val-${id}`).textContent = `${e.target.value}/10`;
+    };
+  }
+  document.getElementById('checkInForm').onsubmit = e => {
+    e.preventDefault();
+    state.checkIns.unshift({
+      id: `${Date.now()}`,
+      date: new Date().toISOString(),
+      calmness: parseInt(document.getElementById('ci-calmness').value, 10),
+      energy: parseInt(document.getElementById('ci-energy').value, 10),
+      focus: parseInt(document.getElementById('ci-focus').value, 10),
+      stress: parseInt(document.getElementById('ci-stress').value, 10),
+      sleep: parseInt(document.getElementById('ci-sleep').value, 10),
+      note: document.getElementById('ci-note').value.trim()
+    });
+    saveState();
+    document.getElementById('checkInDialog').close();
+    render();
+  };
+  document.getElementById('checkInDialog').showModal();
 }
 
 // Light dismiss fallback for Safari where dialog[closedby] is absent
@@ -1179,14 +1597,10 @@ document.querySelectorAll('.tab-item').forEach(btn => {
   btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
 });
 document.getElementById('openGuideBtn').onclick = openGuideDialog;
-document.getElementById('installHelpBtn').onclick = () => document.getElementById('installDialog').showModal();
-
-if (!window.matchMedia('(display-mode: standalone)').matches && !window.navigator.standalone) {
-  document.getElementById('installHelpBtn').hidden = false;
-}
 
 window.addEventListener('themechange', () => {
   if (state.tab === 'dynamic') drawDynamicChart(activePattern());
+  if (state.tab === 'log' && state.sessions.length) drawLogChart();
 });
 
 async function init() {
@@ -1202,7 +1616,7 @@ async function init() {
     }
   } catch {}
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(reg => reg.update().catch(() => {})).catch(() => {});
   }
   render();
 }

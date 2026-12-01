@@ -18,10 +18,7 @@
   <div class="app-shell">
     <header class="top-header">
       <h1 id="pageTitle" class="app-title">PranaFlow</h1>
-      <div style="display:flex; gap:8px; align-items:center;">
-        <button id="installHelpBtn" type="button" class="pill-btn" hidden>Install App</button>
-        <button id="openGuideBtn" type="button" class="pill-btn" aria-label="Pattern guide">Guide</button>
-      </div>
+      <button id="openGuideBtn" type="button" class="pill-btn" aria-label="Pattern guide">Guide</button>
     </header>
 
     <main id="mainContent" class="main-content" tabindex="-1">
@@ -71,27 +68,20 @@
     <div id="cueBody"></div>
   </dialog>
 
-  <dialog id="boltDialog" class="prana-dialog" closedby="any" aria-labelledby="boltTitle">
+  <dialog id="lungTestDialog" class="prana-dialog" closedby="any" aria-labelledby="lungTestTitle">
     <div class="dialog-header">
-      <h1 id="boltTitle">BOLT Breath-Hold Test</h1>
+      <h1 id="lungTestTitle">Lung Capacity Test</h1>
       <form method="dialog"><button type="submit" class="pill-btn" autofocus>Close</button></form>
     </div>
-    <div id="boltBody"></div>
+    <div id="lungTestBody"></div>
   </dialog>
 
-  <dialog id="installDialog" class="prana-dialog" closedby="any" aria-labelledby="installTitle">
+  <dialog id="checkInDialog" class="prana-dialog" closedby="any" aria-labelledby="checkInTitle">
     <div class="dialog-header">
-      <h1 id="installTitle">Install on iPhone</h1>
-      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Got it</button></form>
+      <h1 id="checkInTitle">Daily Health Check-In</h1>
+      <form method="dialog"><button type="submit" class="pill-btn" autofocus>Cancel</button></form>
     </div>
-    <div style="display:flex; flex-direction:column; gap:10px; font-size:0.9rem;">
-      <p style="margin:0;">Install PranaFlow permanently on your Home Screen (works 100% offline, never expires):</p>
-      <ol style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px;">
-        <li>Open this URL in <strong>Safari</strong> on your iPhone.</li>
-        <li>Tap the <strong>Share</strong> button (square with up arrow).</li>
-        <li>Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
-      </ol>
-    </div>
+    <div id="checkInBody"></div>
   </dialog>
 
   <script type="module" src="./app.js"></script>
